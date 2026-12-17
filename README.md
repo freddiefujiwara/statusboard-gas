@@ -14,8 +14,8 @@ Apps Scriptエディタ、またはCI用シークレット設定後に実施す�
 
 | 環境 | プロジェクト名 | スクリプトID |
 |---|---|---|
-| 本番 | `statusboard-gas` | `1DRxluIb5ucwDdujWE-_URwguDBTvalp2DUazAdHZ6lxyMRmqSEo5x8y3` |
-| staging | `statusboard-gas-staging` | `1qxQjG-oiyA0mMLa8wDv_Omc-Lc9Muv8x_Ip8-PMeW_PkKlRpIJkRoVN4` |
+| 本番 | `statusboard-gas` | `1IfV5OHeNbfstjMsdQrW_U7fzUiR-_xBzFWxnr783jd6XG5UDESHCAogh` |
+| staging | `statusboard-gas-staging` | `1xDX1GHdxe9_xnT6RYvC0TYDRHOxSpzfFb0AFsLjJVVXON8ECYVWclAUN` |
 
 デプロイID・`/exec` URLはデプロイ後にここへ追記する。
 各ソースはスクリプトプロパティを設定したものから順に有効になる。
