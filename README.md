@@ -40,10 +40,13 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
     "asOf": "2030-01-02T01:00:00+09:00"
   },
   "events": {
-    "next": { "start": "2030-01-03T08:00:00+09:00", "title": "予定A" },
+    "today": [
+      { "start": "2030-01-02T10:00:00+09:00", "title": "予定B" }
+    ],
     "tomorrow": [
       { "start": "2030-01-03T08:00:00+09:00", "title": "予定A" }
     ],
+    "next": { "start": "2030-01-02T10:00:00+09:00", "title": "予定B" },
     "asOf": "2030-01-02T03:04:05+09:00"
   },
   "health": {
@@ -77,7 +80,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 - 時刻はすべてAsia/TokyoのISO 8601（オフセット付き）。
 - 上流レスポンスの想定外フィールドは落とす（ホワイトリスト整形）。
 
-表示との対応（モック確定形）: 左上=天気、左下=明日の予定、
+表示との対応（モック確定形）: 左上=天気、左下=今日と明日のうち現在時刻以降の予定を近い順に2件（明日分は「明日」付き）、
 右上2列×2行=資産の上下（`asset.deltaPercent`）・フォロワー数の上下
 （`social.followersDelta`）・反応（`social.reactions`）・睡眠
 （`health.sleepMinutes`）。
@@ -118,7 +121,7 @@ actionは `tasks` が既存の `list`、`social` が既存の公開 `sns_counts`
 
 | GAS | 必要なaction | 返してほしい内容 |
 |---|---|---|
-| calendar-gas | `statusboard_summary` | 次の予定・明日の予定（タイトル付き）。タイトルを返さない既存ダイジェストとは専用トークンで分ける |
+| calendar-gas | `statusboard_summary` | 今日・明日の予定（タイトル付き）と次の予定。タイトルを返さない既存ダイジェストとは専用トークンで分ける |
 | weather-gas | `statusboard_summary` | 今日の天気要約・最高/最低気温・降水確率・確認時点（RSS解析の代替） |
 | health-gas | `statusboard_summary` | 体重増減と測定時刻、睡眠時間と起床日 |
 | asset-gas | `statusboard_summary` | 純資産・前日比（額と％）・集計時刻 |

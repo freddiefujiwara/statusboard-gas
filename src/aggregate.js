@@ -64,14 +64,25 @@ var NORMALIZERS = {
       asOf: "string",
     });
   },
+  // calendar-gas returns today's and tomorrow's events (Asia/Tokyo
+  // days); the widget shows the upcoming ones across both days,
+  // nearest first. Empty arrays are a valid "no events" answer and
+  // stay distinct from a failed section (null).
   events: function (raw) {
     if (!isPlainObject(raw)) return null;
+    if (!Array.isArray(raw.today) && !Array.isArray(raw.tomorrow)) return null;
+    var today = Array.isArray(raw.today)
+      ? raw.today.map(normalizeEvent).filter(Boolean)
+      : [];
     var tomorrow = Array.isArray(raw.tomorrow)
       ? raw.tomorrow.map(normalizeEvent).filter(Boolean)
       : [];
-    var next = normalizeEvent(raw.next);
-    if (!next && tomorrow.length === 0) return null;
-    return { next: next, tomorrow: tomorrow, asOf: str(raw.asOf) };
+    return {
+      today: today,
+      tomorrow: tomorrow,
+      next: normalizeEvent(raw.next),
+      asOf: str(raw.asOf),
+    };
   },
   health: function (raw) {
     return pickFields(raw, {
