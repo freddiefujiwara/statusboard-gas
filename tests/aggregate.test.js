@@ -98,19 +98,30 @@ describe("normalizeSection", () => {
 
   it("normalizes events and drops malformed entries", () => {
     const raw = {
-      next: { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
-      tomorrow: [
-        { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+      today: [
+        { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
         { start: 123 },
         null,
       ],
+      tomorrow: [
+        { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+      ],
+      next: { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
       asOf: context.nowIso,
     };
     expect(normalizeSection("events", raw, context)).toEqual({
-      next: { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+      today: [{ start: "2030-01-02T10:00:00+09:00", title: "予定B" }],
       tomorrow: [{ start: "2030-01-03T08:00:00+09:00", title: "予定A" }],
+      next: { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
       asOf: context.nowIso,
     });
+  });
+
+  it("keeps empty today/tomorrow as a valid no-events answer", () => {
+    expect(
+      normalizeSection("events", { today: [], tomorrow: [], asOf: context.nowIso }, context),
+    ).toEqual({ today: [], tomorrow: [], next: null, asOf: context.nowIso });
+    expect(normalizeSection("events", { asOf: context.nowIso }, context)).toBeNull();
   });
 
   it("returns null for unknown sections and empty payloads", () => {
