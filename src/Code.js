@@ -1,0 +1,109 @@
+// statusboard-gas: aggregator API for the StatusBoard widget.
+// Design: freddiefujiwara/statusboard DESIGN.md.
+//
+// The widget makes one GET with a dedicated token. This script calls
+// each source GAS through its /exec API (never another GAS's
+// spreadsheet), caches the aggregate for 10 minutes, and returns
+// failed/unconfigured sections as null.
+//
+// Script properties (values are never committed to this repository):
+//   STATUSBOARD_TOKEN   token the widget presents
+//   <SECTION>_GAS_URL   /exec URL of the source GAS, e.g. TASKS_GAS_URL
+//   <SECTION>_GAS_TOKEN read-only token for that source, if it needs one
+// A section whose URL property is unset is returned as null, so
+// sources can be wired up one at a time.
+
+// Upstream action per section. Most sources still need a dedicated
+// read-only summary action (see README "次に必要な作業"); the action
+// name is fixed here so each source GAS can implement against it.
+// tasks-gas (action=list) and the public social-gas follower counts
+// already exist.
+var SOURCE_ACTIONS = {
+  weather: "statusboard_summary",
+  events: "statusboard_summary",
+  health: "statusboard_summary",
+  asset: "statusboard_summary",
+  tasks: "list",
+  reader: "statusboard_summary",
+  gmail: "statusboard_summary",
+  social: "sns_counts",
+  ai: "statusboard_summary",
+  alarm: "statusboard_summary",
+};
+
+function doGet(e) {
+  var props = PropertiesService.getScriptProperties();
+  var provided = e && e.parameter ? e.parameter.token : null;
+  if (!tokenMatches(provided, props.getProperty("STATUSBOARD_TOKEN"))) {
+    return jsonResponse({ ok: false });
+  }
+
+  var cache = CacheService.getScriptCache();
+  var body = getCachedOrBuild(
+    {
+      get: function (key) {
+        return cache.get(key);
+      },
+      put: function (key, value, ttl) {
+        cache.put(key, value, ttl);
+      },
+    },
+    function () {
+      var now = new Date();
+      return buildResponse(fetchSections(props), {
+        nowIso: tokyoIso(now),
+        today: tokyoDate(now),
+      });
+    }
+  );
+  return jsonResponse(body);
+}
+
+// Fetch every configured source in parallel. Returns a map of
+// section name -> parsed JSON, with null for unconfigured sources
+// and for any fetch/parse failure (partial failure is expected).
+function fetchSections(props) {
+  var results = {};
+  var requests = [];
+  var names = [];
+
+  SECTIONS.forEach(function (name) {
+    results[name] = null;
+    var url = props.getProperty(name.toUpperCase() + "_GAS_URL");
+    if (!url) return;
+    var token = props.getProperty(name.toUpperCase() + "_GAS_TOKEN");
+    var separator = url.indexOf("?") === -1 ? "?" : "&";
+    var fullUrl =
+      url +
+      separator +
+      "action=" +
+      encodeURIComponent(SOURCE_ACTIONS[name]) +
+      (token ? "&token=" + encodeURIComponent(token) : "");
+    requests.push({ url: fullUrl, muteHttpExceptions: true });
+    names.push(name);
+  });
+
+  if (requests.length === 0) return results;
+
+  var responses;
+  try {
+    responses = UrlFetchApp.fetchAll(requests);
+  } catch (err) {
+    return results;
+  }
+  responses.forEach(function (response, i) {
+    try {
+      if (response.getResponseCode() !== 200) return;
+      results[names[i]] = JSON.parse(response.getContentText());
+    } catch (err) {
+      results[names[i]] = null;
+    }
+  });
+  return results;
+}
+
+function jsonResponse(body) {
+  return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(
+    ContentService.MimeType.JSON
+  );
+}

@@ -1,0 +1,179 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  SECTIONS,
+  buildResponse,
+  getCachedOrBuild,
+  normalizeSection,
+  tokenMatches,
+  tokyoDate,
+  tokyoIso,
+} from "../src/aggregate.js";
+
+// All fixture values are dummy data.
+const context = { nowIso: "2030-01-02T03:04:05+09:00", today: "2030-01-02" };
+
+describe("tokenMatches", () => {
+  it("accepts the exact token", () => {
+    expect(tokenMatches("dummy-token", "dummy-token")).toBe(true);
+  });
+
+  it("rejects a wrong token", () => {
+    expect(tokenMatches("dummy-tokem", "dummy-token")).toBe(false);
+    expect(tokenMatches("short", "dummy-token")).toBe(false);
+  });
+
+  it("fails closed when the configured token is unset or empty", () => {
+    expect(tokenMatches("dummy-token", null)).toBe(false);
+    expect(tokenMatches("dummy-token", "")).toBe(false);
+    expect(tokenMatches(null, "dummy-token")).toBe(false);
+    expect(tokenMatches(undefined, undefined)).toBe(false);
+  });
+});
+
+describe("buildResponse", () => {
+  it("returns every section, null when unconfigured", () => {
+    const body = buildResponse({}, context);
+    expect(body.ok).toBe(true);
+    expect(body.generatedAt).toBe(context.nowIso);
+    for (const name of SECTIONS) {
+      expect(body[name]).toBeNull();
+    }
+  });
+
+  it("keeps good sections when another source fails (partial failure)", () => {
+    const body = buildResponse(
+      {
+        weather: {
+          summary: "dummy summary",
+          tempMax: 10,
+          tempMin: 2,
+          precipChance: 20,
+          asOf: "2030-01-02T01:00:00+09:00",
+        },
+        asset: null, // fetch failed
+        health: "not an object", // malformed upstream
+      },
+      context
+    );
+    expect(body.weather.tempMax).toBe(10);
+    expect(body.asset).toBeNull();
+    expect(body.health).toBeNull();
+  });
+
+  it("drops unexpected upstream fields", () => {
+    const body = buildResponse(
+      { reader: { unread: 7, asOf: context.nowIso, secretField: "dummy" } },
+      context
+    );
+    expect(body.reader).toEqual({ unread: 7, asOf: context.nowIso });
+  });
+});
+
+describe("normalizeSection", () => {
+  it("counts due-today and overdue tasks by date part", () => {
+    const raw = {
+      tasks: [
+        { due: "2030-01-02T09:00:00+09:00" },
+        { due: "2030-01-02" },
+        { due: "2030-01-01" },
+        { due: "2030-01-03" },
+        { title: "no due date" },
+        "garbage",
+      ],
+    };
+    expect(normalizeSection("tasks", raw, context)).toEqual({
+      dueToday: 2,
+      overdue: 1,
+      asOf: context.nowIso,
+    });
+  });
+
+  it("accepts a bare task array", () => {
+    expect(normalizeSection("tasks", [], context)).toEqual({
+      dueToday: 0,
+      overdue: 0,
+      asOf: context.nowIso,
+    });
+  });
+
+  it("normalizes events and drops malformed entries", () => {
+    const raw = {
+      next: { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+      tomorrow: [
+        { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+        { start: 123 },
+        null,
+      ],
+      asOf: context.nowIso,
+    };
+    expect(normalizeSection("events", raw, context)).toEqual({
+      next: { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+      tomorrow: [{ start: "2030-01-03T08:00:00+09:00", title: "予定A" }],
+      asOf: context.nowIso,
+    });
+  });
+
+  it("returns null for unknown sections and empty payloads", () => {
+    expect(normalizeSection("nope", {}, context)).toBeNull();
+    expect(normalizeSection("weather", {}, context)).toBeNull();
+    expect(normalizeSection("social", null, context)).toBeNull();
+  });
+});
+
+describe("getCachedOrBuild", () => {
+  function fakeCache() {
+    const store = new Map();
+    return {
+      store,
+      get: vi.fn((key) => store.get(key) ?? null),
+      put: vi.fn((key, value) => store.set(key, value)),
+    };
+  }
+
+  it("builds once, then serves the cache", () => {
+    const cache = fakeCache();
+    const build = vi.fn(() => ({ ok: true, generatedAt: context.nowIso }));
+    expect(getCachedOrBuild(cache, build)).toEqual({
+      ok: true,
+      generatedAt: context.nowIso,
+    });
+    expect(getCachedOrBuild(cache, build)).toEqual({
+      ok: true,
+      generatedAt: context.nowIso,
+    });
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(cache.put).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      600
+    );
+  });
+
+  it("rebuilds when the cached value is corrupt", () => {
+    const cache = fakeCache();
+    cache.store.set("statusboard:v1", "{broken json");
+    const build = vi.fn(() => ({ ok: true }));
+    expect(getCachedOrBuild(cache, build)).toEqual({ ok: true });
+    expect(build).toHaveBeenCalledTimes(1);
+  });
+
+  it("still returns the body when cache access throws", () => {
+    const cache = {
+      get: () => {
+        throw new Error("dummy cache failure");
+      },
+      put: () => {
+        throw new Error("dummy cache failure");
+      },
+    };
+    expect(getCachedOrBuild(cache, () => ({ ok: true }))).toEqual({ ok: true });
+  });
+});
+
+describe("tokyo time helpers", () => {
+  it("formats Asia/Tokyo ISO 8601 with offset", () => {
+    const date = new Date("2030-01-01T15:04:05Z");
+    expect(tokyoIso(date)).toBe("2030-01-02T00:04:05+09:00");
+    expect(tokyoDate(date)).toBe("2030-01-02");
+  });
+});

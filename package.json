@@ -1,0 +1,1 @@
+{"description":"Aggregator API (Google Apps Script) for the StatusBoard widget","devDependencies":{"vitest":"^2.1.8"},"name":"statusboard-gas","private":true,"scripts":{"test":"vitest run"}}
