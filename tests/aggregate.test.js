@@ -8,6 +8,7 @@ import {
   tokyoDate,
   tokyoIso,
 } from "../src/aggregate.js";
+import { SOURCE_ACTIONS } from "../src/Code.js";
 
 // All fixture values are dummy data.
 const context = { nowIso: "2030-01-02T03:04:05+09:00", today: "2030-01-02" };
@@ -128,6 +129,39 @@ describe("normalizeSection", () => {
     expect(normalizeSection("nope", {}, context)).toBeNull();
     expect(normalizeSection("weather", {}, context)).toBeNull();
     expect(normalizeSection("social", null, context)).toBeNull();
+  });
+});
+
+describe("SOURCE_ACTIONS", () => {
+  it("calls social-gas with statusboard_summary, not the nested sns_counts", () => {
+    expect(SOURCE_ACTIONS.social).toBe("statusboard_summary");
+    for (const name of SECTIONS) {
+      expect(SOURCE_ACTIONS[name]).toBe(
+        name === "tasks" ? "list" : "statusboard_summary"
+      );
+    }
+  });
+
+  it("normalizes the flat social summary shape", () => {
+    const raw = {
+      ok: true,
+      followers: 1000,
+      followersDelta: 12,
+      newComments: 2,
+      reactions: 3,
+      asOf: "2030-01-02T02:00:00+09:00",
+    };
+    expect(normalizeSection("social", raw, context)).toEqual({
+      followers: 1000,
+      followersDelta: 12,
+      newComments: 2,
+      reactions: 3,
+      asOf: "2030-01-02T02:00:00+09:00",
+    });
+    // The old sns_counts shape nests the counts, so it stays null.
+    expect(
+      normalizeSection("social", { counts: { followers: 1000 } }, context)
+    ).toBeNull();
   });
 });
 

@@ -16,8 +16,10 @@
 // Upstream action per section. Most sources still need a dedicated
 // read-only summary action (see README "次に必要な作業"); the action
 // name is fixed here so each source GAS can implement against it.
-// tasks-gas (action=list) and the public social-gas follower counts
-// already exist.
+// tasks-gas (action=list) already exists, and social-gas provides
+// statusboard_summary with the flat summary shape the normalizer in
+// aggregate.js expects (the older sns_counts response is nested and
+// would normalize to null).
 var SOURCE_ACTIONS = {
   weather: "statusboard_summary",
   events: "statusboard_summary",
@@ -26,7 +28,7 @@ var SOURCE_ACTIONS = {
   tasks: "list",
   reader: "statusboard_summary",
   gmail: "statusboard_summary",
-  social: "sns_counts",
+  social: "statusboard_summary",
   ai: "statusboard_summary",
   alarm: "statusboard_summary",
 };
@@ -106,4 +108,9 @@ function jsonResponse(body) {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(
     ContentService.MimeType.JSON
   );
+}
+
+// Node (vitest) only; Apps Script has no module object and ignores this.
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = { SOURCE_ACTIONS: SOURCE_ACTIONS };
 }
