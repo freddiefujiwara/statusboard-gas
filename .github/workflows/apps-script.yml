@@ -1,0 +1,99 @@
+name: Apps Script CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Apps Script environment
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+      first_deploy:
+        description: Create a deployment only if no versioned deployment exists
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - run: npm install --ignore-scripts
+      - run: npm test
+
+  deploy:
+    needs: test
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      (inputs.target == 'staging' || inputs.target == 'production')
+    environment: ${{ inputs.target }}
+    concurrency:
+      group: apps-script-${{ inputs.target }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+      - name: Install clasp
+        run: npm install --global --ignore-scripts @google/clasp@3.4.1
+      - name: Push and deploy the tested version
+        env:
+          CLASPRC_JSON: ${{ secrets.CLASPRC_JSON }}
+          SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
+          DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
+          DEPLOY_ENABLED: ${{ vars.GAS_DEPLOY_ENABLED }}
+          FIRST_DEPLOY: ${{ inputs.first_deploy }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$DEPLOY_ENABLED" != true || -z "$CLASPRC_JSON" || ! "$SCRIPT_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo 'Enable deployment and configure credentials in the selected environment first.' >&2
+            exit 1
+          fi
+          if [[ "$FIRST_DEPLOY" == true && -n "$DEPLOYMENT_ID" ]]; then
+            echo 'A deployment ID is already configured. Use the update path.' >&2
+            exit 1
+          fi
+          if [[ "$FIRST_DEPLOY" != true && ! "$DEPLOYMENT_ID" =~ ^[A-Za-z0-9_-]+$ ]]; then
+            echo 'Set the deployment ID or explicitly select first deploy.' >&2
+            exit 1
+          fi
+          umask 077
+          export HOME
+          HOME=$(mktemp -d)
+          trap 'rm -rf -- "$HOME"; rm -f -- .clasp.json' EXIT
+          printf '%s' "$CLASPRC_JSON" > "$HOME/.clasprc.json"
+          unset CLASPRC_JSON
+          printf '{"scriptId":"%s","rootDir":"src"}\n' "$SCRIPT_ID" > .clasp.json
+          existing=$(clasp --json list-deployments 2>"$HOME/clasp-error") || { echo 'Cannot list target deployments; check clasp authorization and project access.' >&2; exit 1; }
+          if [[ "$FIRST_DEPLOY" == true ]]; then
+            jq -e 'type == "array" and all(.[]; (.versionNumber // 0) == 0)' <<< "$existing" > "$HOME/deployment-check" || { echo 'A versioned deployment exists or could not be ruled out.' >&2; exit 1; }
+          else
+            jq -e --arg id "$DEPLOYMENT_ID" 'type == "array" and any(.[]; .deploymentId == $id and (.versionNumber // 0) > 0)' <<< "$existing" > "$HOME/deployment-check" || { echo 'The configured deployment ID is not versioned in the target project.' >&2; exit 1; }
+          fi
+          clasp push --force > "$HOME/clasp-push" 2>&1 || { echo 'Apps Script push failed.' >&2; exit 1; }
+          description="GitHub ${GITHUB_SHA:0:12}"
+          if [[ "$FIRST_DEPLOY" == true ]]; then
+            result=$(clasp --json create-deployment --description "$description" 2>"$HOME/clasp-error") || { echo 'First deployment failed; check the project before retrying.' >&2; exit 1; }
+          else
+            result=$(clasp update-deployment --json "$DEPLOYMENT_ID" --description "$description" 2>"$HOME/clasp-error") || { echo 'Deployment update failed; check the project before retrying.' >&2; exit 1; }
+          fi
+          jq -er '.versionNumber | select(type == "number" and . > 0) | "Deployed Apps Script version \(.)"' <<< "$result"
