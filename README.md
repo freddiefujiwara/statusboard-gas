@@ -8,7 +8,16 @@ StatusBoardウィジェット（Scriptable）用の集約API。Google Apps Scrip
 集約結果は10分キャッシュし、個別ソースの失敗・未設定はそのセクションだけ
 `null` にして全体は返す（ウィジェット側は「—」表示）。
 
-状態: 骨組みのみ。Apps Scriptプロジェクトの作成・デプロイは未実施。
+状態: Apps Scriptプロジェクトは作成済み（2026-12-18、Googleドライブ `API/` 配下）。
+コード反映・Webアプリデプロイは未実施（clasp認証失効のため。ブラウザの
+Apps Scriptエディタ、またはCI用シークレット設定後に実施する）。
+
+| 環境 | プロジェクト名 | スクリプトID |
+|---|---|---|
+| 本番 | `statusboard-gas` | `1DRxluIb5ucwDdujWE-_URwguDBTvalp2DUazAdHZ6lxyMRmqSEo5x8y3` |
+| staging | `statusboard-gas-staging` | `1qxQjG-oiyA0mMLa8wDv_Omc-Lc9Muv8x_Ip8-PMeW_PkKlRpIJkRoVN4` |
+
+デプロイID・`/exec` URLはデプロイ後にここへ追記する。
 各ソースはスクリプトプロパティを設定したものから順に有効になる。
 
 ## API
