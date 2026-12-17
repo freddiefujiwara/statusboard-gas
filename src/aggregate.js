@@ -129,9 +129,9 @@ var NORMALIZERS = {
   gmail: function (raw) {
     return pickFields(raw, { unread: "number", asOf: "string" });
   },
-  // social-gas public follower counts are usable as-is; the exact
-  // upstream field names for deltas/reactions are not fixed yet, so
-  // accept the documented summary shape and ignore the rest.
+  // social-gas action=statusboard_summary returns this flat summary
+  // shape; accept only the documented fields and ignore the rest.
+  // (The older sns_counts response is nested and does not match.)
   social: function (raw) {
     return pickFields(raw, {
       followers: "number",

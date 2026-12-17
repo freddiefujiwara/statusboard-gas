@@ -98,8 +98,8 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 URL未設定のセクションは `null` で返るため、ソースは1つずつ有効化できる。
 
 上流へのリクエストは `<URL>?action=<action>&token=<token>`。
-actionは `tasks` が既存の `list`、`social` が既存の公開 `sns_counts`、
-他は新設予定の `statusboard_summary`（下記）。
+actionは `tasks` が既存の `list`、他は `statusboard_summary`
+（`social` は social-gas 側に実装済み。その他は下記）。
 
 ## 実装済み／スタブの区別
 
@@ -108,8 +108,10 @@ actionは `tasks` が既存の `list`、`social` が既存の公開 `sns_counts`
   全セクションのホワイトリスト整形。
 - `tasks`: 既存 `action=list` の結果から期限件数を集計する実装済み。
   プロパティ設定だけで有効化できる。
-- `social`: 公開フォロワー数（`sns_counts`）を受ける整形は実装済み。
-  ただし上流の実フィールド名は未固定のため、実応答での確認が必要。
+- `social`: social-gas の `action=statusboard_summary`（平坦な
+  `followers` / `followersDelta` / `newComments` / `reactions` / `asOf`）
+  を受ける整形は実装済み。プロパティ設定だけで有効化できる。
+  入れ子形の旧 `sns_counts` は使わない。
 - その他セクション: 整形は実装済みだが、上流に要約APIがまだ無いため
   実質スタブ（URL未設定の間は `null`）。
 
@@ -127,7 +129,6 @@ actionは `tasks` が既存の `list`、`social` が既存の公開 `sns_counts`
 | asset-gas | `statusboard_summary` | 純資産・前日比（額と％）・集計時刻 |
 | reader-gas | `statusboard_summary` | 未読数・確認時点 |
 | gmail-gas | `statusboard_summary` | 未読数・確認時点（RSS解析の代替） |
-| social-gas | `statusboard_summary` | フォロワー増減・新着コメント数・反応数（公開フォロワー数だけでは増減が出せない） |
 | ai-gas | `statusboard_summary` | 未読返信数・処理中件数（既存 `API_TOKEN` は強すぎるため読み取り専用に分ける） |
 | alarm-gas | `statusboard_summary` | 次の発話時刻とラベル（繰り返し＋単発の両方） |
 
