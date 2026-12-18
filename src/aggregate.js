@@ -123,8 +123,11 @@ var NORMALIZERS = {
     });
     return { dueToday: dueToday, overdue: overdue, asOf: context.nowIso };
   },
+  // reader-gas statusboard_summary: `unread` is the reader's overall
+  // unread count (no longer shown by the widget); `snsUnread` is the
+  // unread SNS notifications (the five 個人 feeds), drawn as a badge.
   reader: function (raw) {
-    return pickFields(raw, { unread: "number", asOf: "string" });
+    return pickFields(raw, { unread: "number", snsUnread: "number", asOf: "string" });
   },
   gmail: function (raw) {
     return pickFields(raw, { unread: "number", asOf: "string" });

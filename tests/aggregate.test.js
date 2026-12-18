@@ -65,10 +65,20 @@ describe("buildResponse", () => {
 
   it("drops unexpected upstream fields", () => {
     const body = buildResponse(
-      { reader: { unread: 7, asOf: context.nowIso, secretField: "dummy" } },
+      { reader: { unread: 7, snsUnread: 3, asOf: context.nowIso, secretField: "dummy" } },
       context
     );
-    expect(body.reader).toEqual({ unread: 7, asOf: context.nowIso });
+    expect(body.reader).toEqual({ unread: 7, snsUnread: 3, asOf: context.nowIso });
+  });
+
+  it("keeps reader.unread when snsUnread is missing or null", () => {
+    const body = buildResponse(
+      { reader: { unread: 7, snsUnread: null, asOf: context.nowIso } },
+      context
+    );
+    expect(body.reader).toEqual({ unread: 7, snsUnread: null, asOf: context.nowIso });
+    const onlySns = buildResponse({ reader: { snsUnread: 0 } }, context);
+    expect(onlySns.reader).toEqual({ unread: null, snsUnread: 0, asOf: null });
   });
 });
 
