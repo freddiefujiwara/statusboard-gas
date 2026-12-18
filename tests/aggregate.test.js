@@ -7,6 +7,8 @@ import {
   tokenMatches,
   tokyoDate,
   tokyoIso,
+  weatherFromRss,
+  assetFromRss,
 } from "../src/aggregate.js";
 import { SOURCE_ACTIONS } from "../src/Code.js";
 
@@ -137,7 +139,10 @@ describe("SOURCE_ACTIONS", () => {
     expect(SOURCE_ACTIONS.social).toBe("statusboard_summary");
     for (const name of SECTIONS) {
       expect(SOURCE_ACTIONS[name]).toBe(
-        name === "tasks" ? "list" : "statusboard_summary"
+        name === "tasks" ? "list"
+        : name === "weather" ? "rss"
+        : name === "asset" ? "dashboard_rss"
+        : "statusboard_summary"
       );
     }
   });
@@ -220,5 +225,30 @@ describe("tokyo time helpers", () => {
     const date = new Date("2030-01-01T15:04:05Z");
     expect(tokyoIso(date)).toBe("2030-01-02T00:04:05+09:00");
     expect(tokyoDate(date)).toBe("2030-01-02");
+  });
+});
+
+describe("RSS sources", () => {
+  it("weatherFromRss parses today's item, temps from description", () => {
+    const xml = `<rss><channel>
+      <item><title>☀️ 晴れ 💧0%</title><guid isPermaLink="false">weather-2030-01-02</guid>
+      <pubDate>Wed, 02 Jan 2030 00:00:00 GMT</pubDate>
+      <description>気温（熊谷）：最低 2℃ / 最高 11℃</description></item>
+    </channel></rss>`;
+    const w = weatherFromRss(xml, "2030-01-02");
+    expect(w.tempMax).toBe(11);
+    expect(w.tempMin).toBe(2);
+    expect(w.precipChance).toBe(0);
+    expect(weatherFromRss(xml, "2030-01-03")).toBeNull();
+  });
+  it("assetFromRss parses 前日比 yen and percent", () => {
+    const xml = `<rss><channel><item><title>資産</title>
+      <pubDate>Wed, 02 Jan 2030 00:00:00 GMT</pubDate>
+      <description>純資産 ¥10,000,000 / 前日比 +¥50,000（+0.5%）</description>
+      </item></channel></rss>`;
+    const a = assetFromRss(xml);
+    expect(a.deltaPercent).toBe(0.5);
+    expect(a.delta).toBe(50000);
+    expect(a.netAssets).toBe(10000000);
   });
 });

@@ -98,8 +98,10 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 URL未設定のセクションは `null` で返るため、ソースは1つずつ有効化できる。
 
 上流へのリクエストは `<URL>?action=<action>&token=<token>`。
-actionは `tasks` が既存の `list`、他は `statusboard_summary`
-（`social` は social-gas 側に実装済み。その他は下記）。
+actionは `tasks` が既存の `list`、`weather` が既存RSS（`rss`）、
+`asset` が既存RSS（`dashboard_rss`）、他は `statusboard_summary`。
+weather/assetはRSSで同じ数字が取れるため専用要約APIは閉じる方針
+（`WEATHER_GAS_TOKEN` / `ASSET_GAS_TOKEN` にはRSSトークンを入れる）。
 
 ## 実装済み／スタブの区別
 
