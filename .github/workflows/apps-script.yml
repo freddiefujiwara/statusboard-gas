@@ -36,12 +36,17 @@ jobs:
 
   deploy:
     needs: test
+    # Push to main (i.e. after a PR merge) updates the existing production
+    # deployment once tests pass, like weather-gas. Pull requests never
+    # deploy. Manual dispatch can still target staging or production.
     if: >-
-      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      (inputs.target == 'staging' || inputs.target == 'production')
-    environment: ${{ inputs.target }}
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.target == 'staging' || inputs.target == 'production')))
+    environment: ${{ github.event_name == 'push' && 'production' || inputs.target }}
     concurrency:
-      group: apps-script-${{ inputs.target }}
+      group: apps-script-${{ github.event_name == 'push' && 'production' || inputs.target }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -60,7 +65,7 @@ jobs:
           SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
           DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
           DEPLOY_ENABLED: ${{ vars.GAS_DEPLOY_ENABLED }}
-          FIRST_DEPLOY: ${{ inputs.first_deploy }}
+          FIRST_DEPLOY: ${{ github.event_name == 'push' && 'false' || inputs.first_deploy }}
         shell: bash
         run: |
           set -euo pipefail
