@@ -273,7 +273,8 @@ function weatherFromRss(xml, today) {
     if (jma) {
       if (tempMin === null && jma[1] !== "—") tempMin = Number(jma[1]);
       if (tempMax === null && jma[2] !== "—") tempMax = Number(jma[2]);
-    } else {
+    }
+    if (tempMax === null || tempMin === null) {
       var hours = [];
       item.description.split("\n").forEach(function (line) {
         var h = line.trim().match(/^\d{1,2}時\s+(-?\d+(?:\.\d+)?)℃/);

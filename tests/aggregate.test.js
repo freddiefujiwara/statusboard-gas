@@ -241,6 +241,16 @@ describe("RSS sources", () => {
     expect(w.precipChance).toBe(0);
     expect(weatherFromRss(xml, "2030-01-03")).toBeNull();
   });
+  it("weatherFromRss falls back to hourly temps when the JMA line is —/—", () => {
+    const xml = `<rss><channel>
+      <item><title>🌤 晴れ 💧0%</title><guid isPermaLink="false">weather-2030-01-02</guid>
+      <pubDate>Wed, 02 Jan 2030 00:00:00 GMT</pubDate>
+      <description>気温（熊谷）：最低 — / 最高 —\n0時 2℃ 💧0% 0.0mm\n12時 11℃ 💧0% 0.0mm</description></item>
+    </channel></rss>`;
+    const w = weatherFromRss(xml, "2030-01-02");
+    expect(w.tempMax).toBe(11);
+    expect(w.tempMin).toBe(2);
+  });
   it("assetFromRss parses 前日比 yen and percent", () => {
     const xml = `<rss><channel><item><title>資産</title>
       <pubDate>Wed, 02 Jan 2030 00:00:00 GMT</pubDate>
