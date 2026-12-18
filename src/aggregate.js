@@ -223,6 +223,91 @@ function tokyoDate(date) {
   return tokyoIso(date).slice(0, 10);
 }
 
+
+// --- RSS sources (weather / asset) ---
+// These two sections read the existing token-gated RSS feeds
+// instead of a dedicated summary action, so the summary
+// endpoints in weather-gas / asset-gas can be closed. The RSS
+// tokens stay in script properties (WEATHER_GAS_TOKEN /
+// ASSET_GAS_TOKEN now hold the RSS tokens); nothing personal
+// is exposed beyond what the feeds already carry to /reader.
+function decodeXmlText(text) {
+  return String(text || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&amp;/g, "&").trim();
+}
+function parseRssItems(xml) {
+  if (typeof xml !== "string") return [];
+  var items = [];
+  var re = /<item>([\s\S]*?)<\/item>/g, m;
+  while ((m = re.exec(xml)) !== null) {
+    var body = m[1], item = {};
+    ["title", "description", "pubDate", "guid"].forEach(function (tag) {
+      var t = body.match(new RegExp("<" + tag + "(?:\\s[^>]*)?>([\\s\\S]*?)</" + tag + ">"));
+      item[tag] = t ? decodeXmlText(t[1]) : "";
+    });
+    items.push(item);
+  }
+  return items;
+}
+function weatherFromRss(xml, today) {
+  var items = parseRssItems(xml);
+  var item = null;
+  items.forEach(function (it) {
+    if (it.guid === "weather-" + today) item = it;
+  });
+  if (!item) return null;
+  var rest = item.title, precip = null, tempMax = null, tempMin = null;
+  var pop = rest.match(/💧\s*(-?\d+(?:\.\d+)?)%\s*$/);
+  if (pop) { precip = Number(pop[1]); rest = rest.slice(0, pop.index).trim(); }
+  var temp = rest.match(/(-?\d+(?:\.\d+)?|\?)\s*°\s*\/\s*(-?\d+(?:\.\d+)?|\?)\s*°\s*$/);
+  if (temp) {
+    tempMax = temp[1] === "?" ? null : Number(temp[1]);
+    tempMin = temp[2] === "?" ? null : Number(temp[2]);
+    rest = rest.slice(0, temp.index).trim();
+  }
+  if (tempMax === null || tempMin === null) {
+    var jma = item.description.match(/気温（熊谷）：最低\s*(-?\d+(?:\.\d+)?|—)℃?\s*(?:（[^）]*）)?\s*\/\s*最高\s*(-?\d+(?:\.\d+)?|—)℃?/);
+    if (jma) {
+      if (tempMin === null && jma[1] !== "—") tempMin = Number(jma[1]);
+      if (tempMax === null && jma[2] !== "—") tempMax = Number(jma[2]);
+    } else {
+      var hours = [];
+      item.description.split("\n").forEach(function (line) {
+        var h = line.trim().match(/^\d{1,2}時\s+(-?\d+(?:\.\d+)?)℃/);
+        if (h) hours.push(Number(h[1]));
+      });
+      if (hours.length) {
+        if (tempMax === null) tempMax = Math.max.apply(null, hours);
+        if (tempMin === null) tempMin = Math.min.apply(null, hours);
+      }
+    }
+  }
+  var parts = rest.split(/\s+/).filter(Boolean);
+  return {
+    summary: parts.length > 1 ? parts.slice(1).join(" ") : null,
+    icon: parts.length ? parts[0] : null,
+    tempMax: tempMax, tempMin: tempMin, precipChance: precip,
+    asOf: item.pubDate ? tokyoIso(new Date(item.pubDate)) : null,
+  };
+}
+function assetFromRss(xml) {
+  var items = parseRssItems(xml);
+  if (!items.length) return null;
+  var text = items[0].description + "\n" + items[0].title;
+  var m = text.match(/前日比\s*([+-±])¥([\d,]+)\s*[（(]([+-±]?\d+(?:\.\d+)?)%[）)]/);
+  var net = text.match(/純資産\s*[¥￥]?([\d,]+)円?/);
+  if (!m && !net) return null;
+  return {
+    netAssets: net ? Number(net[1].replace(/,/g, "")) : null,
+    delta: m ? (m[1] === "-" ? -1 : 1) * Number(m[2].replace(/,/g, "")) : null,
+    deltaPercent: m ? Number(m[3].replace("±", "")) : null,
+    asOf: items[0].pubDate ? tokyoIso(new Date(items[0].pubDate)) : null,
+  };
+}
+
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
     SECTIONS: SECTIONS,
@@ -234,5 +319,8 @@ if (typeof module !== "undefined" && module.exports) {
     getCachedOrBuild: getCachedOrBuild,
     tokyoIso: tokyoIso,
     tokyoDate: tokyoDate,
+    parseRssItems: parseRssItems,
+    weatherFromRss: weatherFromRss,
+    assetFromRss: assetFromRss,
   };
 }

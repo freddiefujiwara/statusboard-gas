@@ -21,10 +21,10 @@
 // aggregate.js expects (the older sns_counts response is nested and
 // would normalize to null).
 var SOURCE_ACTIONS = {
-  weather: "statusboard_summary",
+  weather: "rss",
   events: "statusboard_summary",
   health: "statusboard_summary",
-  asset: "statusboard_summary",
+  asset: "dashboard_rss",
   tasks: "list",
   reader: "statusboard_summary",
   gmail: "statusboard_summary",
@@ -96,7 +96,14 @@ function fetchSections(props) {
   responses.forEach(function (response, i) {
     try {
       if (response.getResponseCode() !== 200) return;
-      results[names[i]] = JSON.parse(response.getContentText());
+      var text = response.getContentText();
+      if (names[i] === "weather") {
+        results[names[i]] = weatherFromRss(text, tokyoDate(new Date()));
+      } else if (names[i] === "asset") {
+        results[names[i]] = assetFromRss(text);
+      } else {
+        results[names[i]] = JSON.parse(text);
+      }
     } catch (err) {
       results[names[i]] = null;
     }
