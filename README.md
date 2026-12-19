@@ -5,7 +5,7 @@ StatusBoardウィジェット（Scriptable）用の集約API。Google Apps Scrip
 
 ウィジェットはこのGASへ1回だけGETし、このGASが各GASのAPI（`/exec`）を
 並行に呼んで小さいJSONに整形する。自前のスプレッドシートは持たない。
-集約結果は10分キャッシュし、個別ソースの失敗・未設定はそのセクションだけ
+集約結果は2分キャッシュし、個別ソースの失敗・未設定はそのセクションだけ
 `null` にして全体は返す（ウィジェット側は「—」表示）。
 
 状態: Apps Scriptプロジェクトは作成済み（2026-12-18、Googleドライブ `API/` 配下）。
@@ -63,6 +63,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
   "social": {
     "followers": 1000, "followersDelta": 12,
     "newComments": 2, "reactions": 3,
+    "reactionsBySns": { "x": 1, "instagram": 1, "threads": 1 },
     "asOf": "2030-01-02T02:00:00+09:00"
   },
   "ai": { "unreadReplies": 1, "pending": 0, "asOf": "2030-01-02T03:04:05+09:00" },
@@ -106,12 +107,12 @@ weather/assetはRSSで同じ数字が取れるため専用要約APIは閉じる�
 ## 実装済み／スタブの区別
 
 - 実装済み: `doGet` のトークン認証（未設定時はfail closed）、
-  `UrlFetchApp.fetchAll` による並行取得、10分キャッシュ、部分失敗、
+  `UrlFetchApp.fetchAll` による並行取得、2分キャッシュ、部分失敗、
   全セクションのホワイトリスト整形。
 - `tasks`: 既存 `action=list` の結果から期限件数を集計する実装済み。
   プロパティ設定だけで有効化できる。
 - `social`: social-gas の `action=statusboard_summary`（平坦な
-  `followers` / `followersDelta` / `newComments` / `reactions` / `asOf`）
+  `followers` / `followersDelta` / `newComments` / `reactions` / `reactionsBySns` / `asOf`）
   を受ける整形は実装済み。プロパティ設定だけで有効化できる。
   入れ子形の旧 `sns_counts` は使わない。
 - その他セクション: 整形は実装済みだが、上流に要約APIがまだ無いため

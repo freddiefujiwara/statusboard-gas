@@ -20,7 +20,12 @@ var SECTIONS = [
 ];
 
 var CACHE_KEY = "statusboard:v1";
-var CACHE_TTL_SECONDS = 600; // 10 minutes (design range: 5-15)
+// 2 minutes (was 10): the widget now hopes to refresh hourly and
+// reactions are collected every 15 minutes, so a 10-minute
+// aggregate cache was a visible slice of the total delay. Each
+// rebuild is one call per wired source GAS; at widget cadence
+// that cost is negligible.
+var CACHE_TTL_SECONDS = 120;
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -136,13 +141,22 @@ var NORMALIZERS = {
   // shape; accept only the documented fields and ignore the rest.
   // (The older sns_counts response is nested and does not match.)
   social: function (raw) {
-    return pickFields(raw, {
+    var out = pickFields(raw, {
       followers: "number",
       followersDelta: "number",
       newComments: "number",
       reactions: "number",
       asOf: "string",
     });
+    if (!out) return null;
+    // Per-SNS reaction counts for the widget badges; each count
+    // is type-checked, anything malformed becomes null per field.
+    out.reactionsBySns = pickFields(raw.reactionsBySns, {
+      x: "number",
+      instagram: "number",
+      threads: "number",
+    });
+    return out;
   },
   ai: function (raw) {
     return pickFields(raw, {

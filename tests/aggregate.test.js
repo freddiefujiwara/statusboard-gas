@@ -164,6 +164,7 @@ describe("SOURCE_ACTIONS", () => {
       followersDelta: 12,
       newComments: 2,
       reactions: 3,
+      reactionsBySns: { x: 1, instagram: 1, threads: 1, extra: 9 },
       asOf: "2030-01-02T02:00:00+09:00",
     };
     expect(normalizeSection("social", raw, context)).toEqual({
@@ -171,8 +172,14 @@ describe("SOURCE_ACTIONS", () => {
       followersDelta: 12,
       newComments: 2,
       reactions: 3,
+      reactionsBySns: { x: 1, instagram: 1, threads: 1 },
       asOf: "2030-01-02T02:00:00+09:00",
     });
+    // Without the split (older social-gas), it reads null.
+    const noSplit = { ...raw };
+    delete noSplit.reactionsBySns;
+    expect(normalizeSection("social", noSplit, context).reactionsBySns)
+      .toBeNull();
     // The old sns_counts shape nests the counts, so it stays null.
     expect(
       normalizeSection("social", { counts: { followers: 1000 } }, context)
@@ -205,7 +212,7 @@ describe("getCachedOrBuild", () => {
     expect(cache.put).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
-      600
+      120
     );
   });
 
