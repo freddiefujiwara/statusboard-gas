@@ -3,7 +3,7 @@
 //
 // The widget makes one GET with a dedicated token. This script calls
 // each source GAS through its /exec API (never another GAS's
-// spreadsheet), caches the aggregate for 10 minutes, and returns
+// spreadsheet), caches the aggregate for 2 minutes, and returns
 // failed/unconfigured sections as null.
 //
 // Script properties (values are never committed to this repository):
