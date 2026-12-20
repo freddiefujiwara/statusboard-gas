@@ -19,7 +19,7 @@ var SECTIONS = [
   "alarm",
 ];
 
-var CACHE_KEY = "statusboard:v1";
+var CACHE_KEY = "statusboard:v2";
 // 2 minutes (was 10): the widget now hopes to refresh hourly and
 // reactions are collected every 15 minutes, so a 10-minute
 // aggregate cache was a visible slice of the total delay. Each
@@ -70,21 +70,30 @@ var NORMALIZERS = {
     });
   },
   // calendar-gas returns today's and tomorrow's events (Asia/Tokyo
-  // days); the widget shows the upcoming ones across both days,
-  // nearest first. Empty arrays are a valid "no events" answer and
-  // stay distinct from a failed section (null).
+  // days, kept for compatibility) plus `upcoming`: the events
+  // starting at or after now through the next 30 days, nearest
+  // first, which is what the widget draws so future plans fill
+  // its event lines (owner's request 2026-12-20). `upcoming` is
+  // null until calendar-gas serves it, and the widget then falls
+  // back to today/tomorrow. Empty arrays are a valid "no events"
+  // answer and stay distinct from a failed section (null).
   events: function (raw) {
     if (!isPlainObject(raw)) return null;
-    if (!Array.isArray(raw.today) && !Array.isArray(raw.tomorrow)) return null;
+    if (!Array.isArray(raw.today) && !Array.isArray(raw.tomorrow)
+        && !Array.isArray(raw.upcoming)) return null;
     var today = Array.isArray(raw.today)
       ? raw.today.map(normalizeEvent).filter(Boolean)
       : [];
     var tomorrow = Array.isArray(raw.tomorrow)
       ? raw.tomorrow.map(normalizeEvent).filter(Boolean)
       : [];
+    var upcoming = Array.isArray(raw.upcoming)
+      ? raw.upcoming.map(normalizeEvent).filter(Boolean)
+      : null;
     return {
       today: today,
       tomorrow: tomorrow,
+      upcoming: upcoming,
       next: normalizeEvent(raw.next),
       asOf: str(raw.asOf),
     };

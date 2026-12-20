@@ -163,21 +163,42 @@ describe("normalizeSection", () => {
       tomorrow: [
         { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
       ],
+      upcoming: [
+        { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
+        { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+        { start: "2030-01-20T09:00:00+09:00", title: "予定C" },
+        null,
+      ],
       next: { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
       asOf: context.nowIso,
     };
     expect(normalizeSection("events", raw, context)).toEqual({
       today: [{ start: "2030-01-02T10:00:00+09:00", title: "予定B" }],
       tomorrow: [{ start: "2030-01-03T08:00:00+09:00", title: "予定A" }],
+      upcoming: [
+        { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
+        { start: "2030-01-03T08:00:00+09:00", title: "予定A" },
+        { start: "2030-01-20T09:00:00+09:00", title: "予定C" },
+      ],
       next: { start: "2030-01-02T10:00:00+09:00", title: "予定B" },
       asOf: context.nowIso,
     });
   });
 
+  it("upcoming is null until calendar-gas serves it", () => {
+    expect(
+      normalizeSection("events", { today: [], tomorrow: [], asOf: context.nowIso }, context),
+    ).toEqual({ today: [], tomorrow: [], upcoming: null, next: null, asOf: context.nowIso });
+    // upcoming alone is a valid answer too.
+    expect(
+      normalizeSection("events", { upcoming: [], asOf: context.nowIso }, context),
+    ).toEqual({ today: [], tomorrow: [], upcoming: [], next: null, asOf: context.nowIso });
+  });
+
   it("keeps empty today/tomorrow as a valid no-events answer", () => {
     expect(
       normalizeSection("events", { today: [], tomorrow: [], asOf: context.nowIso }, context),
-    ).toEqual({ today: [], tomorrow: [], next: null, asOf: context.nowIso });
+    ).toEqual({ today: [], tomorrow: [], upcoming: null, next: null, asOf: context.nowIso });
     expect(normalizeSection("events", { asOf: context.nowIso }, context)).toBeNull();
   });
 
