@@ -51,7 +51,8 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
   },
   "health": {
     "weightDeltaKg": -0.3, "weightAsOf": "2030-01-02T07:10:00+09:00",
-    "sleepMinutes": 402, "sleepAsOf": "2030-01-02"
+    "sleepMinutes": 402, "sleepAsOf": "2030-01-02",
+    "stepsPreviousDay": 12345, "stepsAsOf": "2030-01-01"
   },
   "asset": {
     "netAssets": 10000000, "delta": 12345, "deltaPercent": 0.4,
@@ -79,7 +80,8 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
   `reader` / `gmail` / `social` / `ai` / `alarm` の10つ。
   取得失敗・未設定・形式不一致のセクションはキーごとではなく `null`。
 - 各数値には測定・確認時点（`asOf` 等）を付ける。体重は測定時刻、
-  資産は集計時刻、睡眠は起床日（`sleepAsOf`、日付のみ）。
+  資産は集計時刻、睡眠は起床日（`sleepAsOf`、日付のみ）、
+  前日の歩数は対象日（`stepsAsOf`、日付のみ）。
 - 時刻はすべてAsia/TokyoのISO 8601（オフセット付き）。
 - 上流レスポンスの想定外フィールドは落とす（ホワイトリスト整形）。
 
@@ -130,7 +132,7 @@ weather/assetはRSSで同じ数字が取れるため専用要約APIは閉じる�
 |---|---|---|
 | calendar-gas | `statusboard_summary` | 今日・明日の予定（タイトル付き）と次の予定。タイトルを返さない既存ダイジェストとは専用トークンで分ける |
 | weather-gas | `statusboard_summary` | 今日の天気要約・最高/最低気温・降水確率・確認時点（RSS解析の代替） |
-| health-gas | `statusboard_summary` | 体重増減と測定時刻、睡眠時間と起床日 |
+| health-gas | `statusboard_summary` | 体重増減と測定時刻、睡眠時間と起床日、前日の歩数と対象日 |
 | asset-gas | `statusboard_summary` | 純資産・前日比（額と％）・集計時刻 |
 | reader-gas | `statusboard_summary` | 全体の未読数・SNS未読数（`snsUnread`、個人タブの通知系5フィード。取れないときは `null`）とそのSNS別内訳（`snsUnreadBySns`）・確認時点 |
 | gmail-gas | `statusboard_summary` | 未読数・確認時点（RSS解析の代替） |
