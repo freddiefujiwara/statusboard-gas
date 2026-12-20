@@ -58,7 +58,9 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
     "asOf": "2030-01-02T07:30:00+09:00"
   },
   "tasks": { "dueToday": 3, "overdue": 1, "asOf": "2030-01-02T03:04:05+09:00" },
-  "reader": { "unread": 42, "snsUnread": 5, "asOf": "2030-01-02T03:04:05+09:00" },
+  "reader": { "unread": 42, "snsUnread": 5,
+    "snsUnreadBySns": { "x": 2, "instagram": 2, "threads": 1 },
+    "asOf": "2030-01-02T03:04:05+09:00" },
   "gmail": { "unread": 5, "asOf": "2030-01-02T03:04:05+09:00" },
   "social": {
     "followers": 1000, "followersDelta": 12,
@@ -130,7 +132,7 @@ weather/assetはRSSで同じ数字が取れるため専用要約APIは閉じる�
 | weather-gas | `statusboard_summary` | 今日の天気要約・最高/最低気温・降水確率・確認時点（RSS解析の代替） |
 | health-gas | `statusboard_summary` | 体重増減と測定時刻、睡眠時間と起床日 |
 | asset-gas | `statusboard_summary` | 純資産・前日比（額と％）・集計時刻 |
-| reader-gas | `statusboard_summary` | 全体の未読数・SNS未読数（`snsUnread`、個人タブの通知系5フィード。取れないときは `null`）・確認時点 |
+| reader-gas | `statusboard_summary` | 全体の未読数・SNS未読数（`snsUnread`、個人タブの通知系5フィード。取れないときは `null`）とそのSNS別内訳（`snsUnreadBySns`）・確認時点 |
 | gmail-gas | `statusboard_summary` | 未読数・確認時点（RSS解析の代替） |
 | ai-gas | `statusboard_summary` | 未読返信数・処理中件数（既存 `API_TOKEN` は強すぎるため読み取り専用に分ける） |
 | alarm-gas | `statusboard_summary` | 次の発話時刻とラベル（繰り返し＋単発の両方） |

@@ -130,9 +130,23 @@ var NORMALIZERS = {
   },
   // reader-gas statusboard_summary: `unread` is the reader's overall
   // unread count (no longer shown by the widget); `snsUnread` is the
-  // unread SNS notifications (the five 個人 feeds), drawn as a badge.
+  // unread SNS notifications (the five 個人 feeds), drawn as badges,
+  // and `snsUnreadBySns` splits it into X / Instagram / Threads
+  // (null per service when that service's feeds could not be
+  // fetched; the whole split is null until reader-gas serves it,
+  // and the widget then falls back to the single total badge).
   reader: function (raw) {
-    return pickFields(raw, { unread: "number", snsUnread: "number", asOf: "string" });
+    var out = pickFields(raw, { unread: "number", snsUnread: "number", asOf: "string" })
+      || { unread: null, snsUnread: null, asOf: null };
+    out.snsUnreadBySns = isPlainObject(raw)
+      ? pickFields(raw.snsUnreadBySns, {
+          x: "number",
+          instagram: "number",
+          threads: "number",
+        })
+      : null;
+    return out.unread === null && out.snsUnread === null
+      && out.asOf === null && out.snsUnreadBySns === null ? null : out;
   },
   gmail: function (raw) {
     return pickFields(raw, { unread: "number", asOf: "string" });
