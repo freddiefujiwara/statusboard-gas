@@ -95,6 +95,8 @@ var NORMALIZERS = {
       weightAsOf: "string",
       sleepMinutes: "number",
       sleepAsOf: "string",
+      stepsPreviousDay: "number",
+      stepsAsOf: "string",
     });
   },
   asset: function (raw) {

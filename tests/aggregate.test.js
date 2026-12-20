@@ -92,6 +92,29 @@ describe("buildResponse", () => {
     expect(malformed.reader.snsUnreadBySns).toBeNull();
   });
 
+  it("passes health previous-day steps through, type-checked", () => {
+    const body = buildResponse(
+      {
+        health: {
+          sleepMinutes: 402, sleepAsOf: "2030-01-02",
+          stepsPreviousDay: 12345, stepsAsOf: "2030-01-01",
+          extra: "dummy",
+        },
+      },
+      context
+    );
+    expect(body.health).toEqual({
+      weightDeltaKg: null, weightAsOf: null,
+      sleepMinutes: 402, sleepAsOf: "2030-01-02",
+      stepsPreviousDay: 12345, stepsAsOf: "2030-01-01",
+    });
+    const malformed = buildResponse(
+      { health: { stepsPreviousDay: "12345", stepsAsOf: 20300101 } },
+      context
+    );
+    expect(malformed.health).toBeNull();
+  });
+
   it("keeps reader.unread when snsUnread is missing or null", () => {
     const body = buildResponse(
       { reader: { unread: 7, snsUnread: null, asOf: context.nowIso } },
