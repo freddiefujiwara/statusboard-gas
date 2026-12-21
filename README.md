@@ -104,6 +104,25 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | `URLFETCH_STATS_TOKEN` | `action=urlfetch_stats`（UrlFetch集計）専用トークン。ウィジェット用トークンでは読めず、未設定時は集計を返さない |
 | `<SECTION>_GAS_URL` | ソースGASの `/exec` URL（例: `TASKS_GAS_URL`） |
 | `<SECTION>_GAS_TOKEN` | そのソース用の読み取り専用トークン（必要な場合） |
+| `AVAILABLE_GMAILS` | /smartboard へGoogleログインできるメールアドレス（カンマ区切り） |
+| `GOOGLE_OAUTH_CLIENT_ID` | Google IDトークン検証用のクライアントID |
+| `SMARTBOARD_OWNER_SESSIONS` | 管理用（自動生成）。Googleログインのセッションをハッシュで保持 |
+| `SMARTBOARD_SHARE_SESSIONS` | 管理用（自動生成）。マジックリンクのセッションをハッシュで保持 |
+
+## /smartboard のログイン
+
+Web版（`/smartboard/`）はトークンを埋め込まず、ログイン後にこのGASから
+`STATUSBOARD_TOKEN` を受け取る。未ログインではデータもトークンも返さない。
+
+- `GET ?action=exchange_session&id_token=...`
+  → `{session_token, expires_at, ttl_seconds}`（30日。許可メールのみ）
+- `GET ?action=issue_share&session_token=...`
+  → `{share_token, expires_at, ttl_seconds}`（1か月。再発行で旧リンク無効）
+- `GET ?action=revoke_share&session_token=...` → `{revoked:true}`
+- `GET ?action=revoke_session&session_token=...` → `{revoked:true}`
+- `GET ?action=smartboard_token&session_token=...`（または `share_token=...`）
+  → `{statusboard_token}`。有効なセッションがなければ
+  `{status:401,error:"unauthorized"}` のみ。
 
 URL未設定のセクションは `null` で返るため、ソースは1つずつ有効化できる。
 
