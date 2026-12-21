@@ -33,11 +33,89 @@ var SOURCE_ACTIONS = {
   alarm: "statusboard_summary",
 };
 
+// --- UrlFetch usage meter -------------------------------------------
+// Counts UrlFetchApp.fetch / fetchAll calls per Pacific-time day in
+// script properties (urlfetch_count_YYYY-MM-DD, last 14 days kept;
+// fetchAll counts once per request), so daily quota consumption can
+// be read back via action=urlfetch_stats. Metering is best-effort:
+// any failure is swallowed and never blocks the real request, and
+// metering itself uses no UrlFetch.
+function urlFetchPacificDate_(date) {
+  date = date || new Date();
+  try {
+    if (typeof Utilities !== "undefined" && Utilities
+      && typeof Utilities.formatDate === "function") {
+      return Utilities.formatDate(date, "America/Los_Angeles", "yyyy-MM-dd");
+    }
+  } catch (err) { /* fall through to Intl */ }
+  var parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Los_Angeles",
+    year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(date);
+  var part = function (type) {
+    return parts.filter(function (p) { return p.type === type; })[0].value;
+  };
+  return part("year") + "-" + part("month") + "-" + part("day");
+}
+
+function recordUrlFetch_(count) {
+  try {
+    var n = Math.floor(Number(count == null ? 1 : count));
+    if (!isFinite(n) || n <= 0) return;
+    var props = PropertiesService.getScriptProperties();
+    var today = urlFetchPacificDate_();
+    var key = "urlfetch_count_" + today;
+    var current = parseInt(props.getProperty(key), 10);
+    props.setProperty(key, String((isFinite(current) && current > 0 ? current : 0) + n));
+    try {
+      if (typeof props.getProperties === "function"
+        && typeof props.deleteProperty === "function") {
+        var cutoffDate = new Date(today + "T00:00:00Z");
+        cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 13);
+        var cutoff = cutoffDate.toISOString().slice(0, 10);
+        Object.keys(props.getProperties() || {}).forEach(function (k) {
+          var m = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(k);
+          if (m && m[1] < cutoff) props.deleteProperty(k);
+        });
+      }
+    } catch (err) { /* cleanup is best-effort */ }
+  } catch (err) { /* metering must never block the real request */ }
+}
+
+function getUrlFetchStats_() {
+  var counts = {};
+  try {
+    var all = PropertiesService.getScriptProperties().getProperties() || {};
+    Object.keys(all).sort().forEach(function (k) {
+      var m = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(k);
+      if (!m) return;
+      var n = parseInt(all[k], 10);
+      if (isFinite(n)) counts[m[1]] = n;
+    });
+  } catch (err) { /* return whatever was collected */ }
+  return { ok: true, counts: counts };
+}
+
+function meteredUrlFetch_(url, options) {
+  recordUrlFetch_(1);
+  return options === undefined
+    ? UrlFetchApp.fetch(url)
+    : UrlFetchApp.fetch(url, options);
+}
+
+function meteredUrlFetchAll_(requests) {
+  recordUrlFetch_(Array.isArray(requests) ? requests.length : 0);
+  return UrlFetchApp.fetchAll(requests);
+}
+
 function doGet(e) {
   var props = PropertiesService.getScriptProperties();
   var provided = e && e.parameter ? e.parameter.token : null;
   if (!tokenMatches(provided, props.getProperty("STATUSBOARD_TOKEN"))) {
     return jsonResponse({ ok: false });
+  }
+  if (e && e.parameter && e.parameter.action === "urlfetch_stats") {
+    return jsonResponse(getUrlFetchStats_());
   }
 
   var cache = CacheService.getScriptCache();
@@ -89,7 +167,7 @@ function fetchSections(props) {
 
   var responses;
   try {
-    responses = UrlFetchApp.fetchAll(requests);
+    responses = meteredUrlFetchAll_(requests);
   } catch (err) {
     return results;
   }
@@ -119,5 +197,13 @@ function jsonResponse(body) {
 
 // Node (vitest) only; Apps Script has no module object and ignores this.
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { SOURCE_ACTIONS: SOURCE_ACTIONS };
+  module.exports = {
+    SOURCE_ACTIONS: SOURCE_ACTIONS,
+    doGet: doGet,
+    fetchSections: fetchSections,
+    recordUrlFetch_: recordUrlFetch_,
+    getUrlFetchStats_: getUrlFetchStats_,
+    meteredUrlFetch_: meteredUrlFetch_,
+    meteredUrlFetchAll_: meteredUrlFetchAll_,
+  };
 }
