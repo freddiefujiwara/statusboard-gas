@@ -8,6 +8,9 @@
 //
 // Script properties (values are never committed to this repository):
 //   STATUSBOARD_TOKEN   token the widget presents
+//   URLFETCH_STATS_TOKEN dedicated token for action=urlfetch_stats
+//                        only (the widget token cannot read the
+//                        aggregate; unset means stats fail closed)
 //   <SECTION>_GAS_URL   /exec URL of the source GAS, e.g. TASKS_GAS_URL
 //   <SECTION>_GAS_TOKEN read-only token for that source, if it needs one
 // A section whose URL property is unset is returned as null, so
@@ -118,11 +121,17 @@ function doGet(e) {
     return jsonResponse(handleSmartboardAction(params, props));
   }
   var provided = params.token;
+  // The UrlFetch aggregate requires its own dedicated token; the
+  // widget's STATUSBOARD_TOKEN does not unlock it, and while
+  // URLFETCH_STATS_TOKEN is unset the readout fails closed.
+  if (params.action === "urlfetch_stats") {
+    if (!tokenMatches(provided, props.getProperty("URLFETCH_STATS_TOKEN"))) {
+      return jsonResponse({ ok: false });
+    }
+    return jsonResponse(getUrlFetchStats_());
+  }
   if (!tokenMatches(provided, props.getProperty("STATUSBOARD_TOKEN"))) {
     return jsonResponse({ ok: false });
-  }
-  if (params.action === "urlfetch_stats") {
-    return jsonResponse(getUrlFetchStats_());
   }
 
   var cache = CacheService.getScriptCache();
@@ -145,7 +154,7 @@ function doGet(e) {
   );
   return jsonResponse(body);
   } finally {
-    flushUrlFetchCount_();
+    flushUrlFetchCountAtExit_();
   }
 }
 
@@ -203,16 +212,26 @@ function fetchSections(props) {
 // Counts UrlFetchApp.fetch / fetchAll calls per Pacific-time day in
 // script properties (urlfetch_count_YYYY-MM-DD, last 14 days kept;
 // fetchAll counts once per request), so daily quota consumption can
-// be read back via action=urlfetch_stats (inside the STATUSBOARD_TOKEN
-// check in doGet; there is no unauthenticated stats response).
+// be read back via action=urlfetch_stats (behind the dedicated
+// URLFETCH_STATS_TOKEN in doGet; the widget token cannot read it and
+// there is no unauthenticated stats response).
 // Counts accumulate in execution memory (pending) and are flushed to
 // script properties only when pending reaches 50, when a fetch
-// happens at least 10 seconds after the first pending count, before
-// the stats are read, or at doGet exit (finally). One flush is one
+// happens at least 10 seconds after the first pending count AND at
+// least 20 are pending, before the stats are read (regardless of
+// the pending count), or at doGet exit only when at least 20 are
+// pending (flushUrlFetchCountAtExit_ in a finally). One flush is one
 // getProperty + one setProperty for the day key, plus pruning of day
-// keys older than 14 days. Metering is best-effort: any failure is
-// swallowed and never blocks the real request, and metering itself
-// uses no UrlFetch.
+// keys older than 14 days, under the script lock so concurrent
+// executions cannot overwrite each other's increment; if the lock
+// cannot be taken quickly the pending counts are discarded instead
+// of blocking. Best-effort undercounting is accepted by design: an
+// execution that fetched fewer than 20 times writes nothing at exit
+// (its counts are discarded, so small executions cause no
+// Properties read/write at all), and lock contention discards
+// counts too. The meter reports a lower bound, never an exact
+// total. Any metering failure is swallowed and never blocks the
+// real request, and metering itself uses no UrlFetch.
 var urlFetchPending_ = 0;
 var urlFetchPendingSince_ = 0;
 var urlFetchPendingDate_ = "";
@@ -235,31 +254,76 @@ function urlFetchPacificDate_(date) {
   return part("year") + "-" + part("month") + "-" + part("day");
 }
 
+function discardUrlFetchPending_() {
+  urlFetchPending_ = 0;
+  urlFetchPendingSince_ = 0;
+  urlFetchPendingDate_ = "";
+}
+
 function flushUrlFetchCount_() {
+  var lock = null;
+  var locked = false;
   try {
     if (!urlFetchPending_) return;
-    var n = urlFetchPending_;
-    var date = urlFetchPendingDate_;
-    urlFetchPending_ = 0;
-    urlFetchPendingSince_ = 0;
-    urlFetchPendingDate_ = "";
-    var props = PropertiesService.getScriptProperties();
-    var key = "urlfetch_count_" + date;
-    var current = parseInt(props.getProperty(key), 10);
-    props.setProperty(key, String((isFinite(current) && current > 0 ? current : 0) + n));
+    // Serialize the get+set below across concurrent executions so
+    // increments cannot overwrite each other. Short tryLock only:
+    // metering must not block the real work, so on contention the
+    // pending counts are discarded (best-effort undercount). Where
+    // LockService is unavailable (unit tests), flush unlocked.
     try {
-      if (typeof props.getProperties === "function"
-        && typeof props.deleteProperty === "function") {
-        var cutoffDate = new Date(date + "T00:00:00Z");
-        cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 13);
-        var cutoff = cutoffDate.toISOString().slice(0, 10);
-        Object.keys(props.getProperties() || {}).forEach(function (k) {
-          var m = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(k);
-          if (m && m[1] < cutoff) props.deleteProperty(k);
-        });
+      if (typeof LockService !== "undefined" && LockService
+          && typeof LockService.getScriptLock === "function") {
+        lock = LockService.getScriptLock();
+        if (lock && typeof lock.tryLock === "function") {
+          if (!lock.tryLock(1000)) {
+            discardUrlFetchPending_();
+            return;
+          }
+          locked = true;
+        }
       }
-    } catch (err) { /* cleanup is best-effort */ }
+    } catch (err) { lock = null; locked = false; }
+    try {
+      var n = urlFetchPending_;
+      var date = urlFetchPendingDate_;
+      discardUrlFetchPending_();
+      var props = PropertiesService.getScriptProperties();
+      var key = "urlfetch_count_" + date;
+      var current = parseInt(props.getProperty(key), 10);
+      props.setProperty(key, String((isFinite(current) && current > 0 ? current : 0) + n));
+      try {
+        if (typeof props.getProperties === "function"
+          && typeof props.deleteProperty === "function") {
+          var cutoffDate = new Date(date + "T00:00:00Z");
+          cutoffDate.setUTCDate(cutoffDate.getUTCDate() - 13);
+          var cutoff = cutoffDate.toISOString().slice(0, 10);
+          Object.keys(props.getProperties() || {}).forEach(function (k) {
+            var m = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(k);
+            if (m && m[1] < cutoff) props.deleteProperty(k);
+          });
+        }
+      } catch (err) { /* cleanup is best-effort */ }
+    } finally {
+      if (locked && lock && typeof lock.releaseLock === "function") {
+        try { lock.releaseLock(); } catch (err) { /* ignore */ }
+      }
+    }
   } catch (err) { /* metering must never block the real request */ }
+}
+
+// Entry-point exit flush: only 20+ pending counts are worth a
+// Properties read/write. Fewer are discarded, so an execution that
+// fetched once (or a handful of times) touches Properties not at
+// all for metering. Best-effort undercount by design (see above);
+// urlfetch_stats still flushes regardless of the count.
+function flushUrlFetchCountAtExit_() {
+  try {
+    if (urlFetchPending_ < 20) {
+      discardUrlFetchPending_();
+      return;
+    }
+  } catch (err) { /* fall through to the flush below */ }
+  flushUrlFetchCount_();
 }
 
 function recordUrlFetch_(count) {
@@ -269,14 +333,17 @@ function recordUrlFetch_(count) {
     var now = Date.now();
     var today = urlFetchPacificDate_();
     if (urlFetchPending_ > 0 && urlFetchPendingDate_ !== today) {
-      flushUrlFetchCount_();
+      // Day rollover: flush a worthwhile batch, discard a small one
+      // rather than paying a Properties write for it.
+      flushUrlFetchCountAtExit_();
     }
     if (urlFetchPending_ === 0) {
       urlFetchPendingSince_ = now;
       urlFetchPendingDate_ = today;
     }
     urlFetchPending_ += n;
-    if (urlFetchPending_ >= 50 || now - urlFetchPendingSince_ >= 10000) {
+    if (urlFetchPending_ >= 50
+        || (urlFetchPending_ >= 20 && now - urlFetchPendingSince_ >= 10000)) {
       flushUrlFetchCount_();
     }
   } catch (err) { /* metering must never block the real request */ }
@@ -336,6 +403,7 @@ if (typeof module !== "undefined" && module.exports) {
     fetchSections: fetchSections,
     recordUrlFetch_: recordUrlFetch_,
     flushUrlFetchCount_: flushUrlFetchCount_,
+    flushUrlFetchCountAtExit_: flushUrlFetchCountAtExit_,
     getUrlFetchStats_: getUrlFetchStats_,
     meteredUrlFetch_: meteredUrlFetch_,
     meteredUrlFetchAll_: meteredUrlFetchAll_,
