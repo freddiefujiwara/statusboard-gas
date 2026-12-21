@@ -101,6 +101,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | プロパティ | 内容 |
 |---|---|
 | `STATUSBOARD_TOKEN` | ウィジェットが提示する専用トークン |
+| `URLFETCH_STATS_TOKEN` | `action=urlfetch_stats`（UrlFetch集計）専用トークン。ウィジェット用トークンでは読めず、未設定時は集計を返さない |
 | `<SECTION>_GAS_URL` | ソースGASの `/exec` URL（例: `TASKS_GAS_URL`） |
 | `<SECTION>_GAS_TOKEN` | そのソース用の読み取り専用トークン（必要な場合） |
 | `AVAILABLE_GMAILS` | /smartboard へGoogleログインできるメールアドレス（カンマ区切り） |
